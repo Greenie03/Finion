@@ -1,5 +1,6 @@
 import ollama
-import time # Ajouté pour simuler le streaming
+import os
+import json
 
 # =====================================================================
 # 1. MEMORY MANAGER (La Gestion de l'État)
@@ -9,7 +10,7 @@ class ConversationManager:
     """
     Gère l'historique de la conversation. Il est indépendant de tout moteur d'IA.
     """
-    def __init__(self):
+    def __init__(self, ):
         # L'historique est stocké dans le format attendu par Ollama/LLMs
         self.history: list[dict[str, str]] = []
         print("✅ ConversationManager initialisé. Mémoire prête.")
@@ -27,6 +28,62 @@ class ConversationManager:
         """Réinitialise la conversation."""
         self.history = []
         print("\n--- 🗑️ Historique de la conversation effacé. Nouvelle session démarrée. ---")
+
+
+class PersistentJSONConversationManager(ConversationManager):
+    """
+    Hérite du manager de conversation et ajoute la capacité de persistance 
+    via un fichier JSON.
+    """
+    def __init__(self, file_path: str = "conversation_history.json"):
+        # 1. Appel au constructeur du parent (ConversationManager)
+        super().__init__() 
+        
+        # 2. Initialisation de la persistance
+        self.file_path = file_path
+        self._load_history()
+        print(f"✅ PersistentConversationManager initialisé. Historique chargé depuis: {self.file_path}")
+        
+    def _load_history(self):
+        """
+        Charge l'historique depuis le fichier JSON et remplit l'attribut 'self.history'
+        qui a été initialisé par le parent.
+        """
+        if os.path.exists(self.file_path):
+            try:
+                with open(self.file_path, 'r', encoding='utf-8') as f:
+                    loaded_history = json.load(f)
+                    # Surcharge la liste vide initialisée par le parent
+                    self.history = loaded_history 
+                    print(f"✅ Historique de {len(loaded_history)} messages chargé.")
+            except Exception as e:
+                print(f"⚠️ Erreur lors du chargement du fichier : {e}")
+        
+    def save_history(self):
+        """Sauvegarde l'historique complet de la liste de l'héritage dans le fichier."""
+        try:
+            with open(self.file_path, 'w', encoding='utf-8') as f:
+                json.dump(self.history, f, indent=4)
+            # Note: Vous pouvez ajouter le message de succès ici
+        except Exception as e:
+            print(f"❌ ERREUR lors de la sauvegarde : {e}")
+            
+    def add_message(self, role: str, content: str):
+        """
+        Réimplémentation/Extension de add_message du parent.
+        On ajoute la logique de sauvegarde après l'ajout.
+        """
+        # On appelle la méthode du parent pour ajouter le message à la liste interne
+        super().add_message(role, content)
+        
+        # On ajoute la nouvelle fonctionnalité : la sauvegarde
+        self.save_history()
+
+    def clear_history(self):
+        # On réinitialise la liste grâce au parent
+        super().clear_history()
+        # Puis on s'assure de sauvegarder le vide
+        self.save_history()
 
 
 # =====================================================================
@@ -149,7 +206,7 @@ if __name__ == "__main__":
     # 1. Initialisation des composants (Découplage)
 
     llm_service = LLMService(model_name="gemma4:latest") 
-    manager = ConversationManager()
+    manager = PersistentJSONConversationManager()
     
     # 2. Lancement de l'interface
     app = TerminalApp(llm_service=llm_service, conversation_manager=manager)
